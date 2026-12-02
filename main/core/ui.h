@@ -62,10 +62,18 @@ void ui_list_show(ui_list_t *l, bool show);
 typedef enum { UI_KB_BUSY, UI_KB_DONE, UI_KB_CANCEL } ui_kb_result_t;
 typedef struct ui_kb ui_kb_t;
 
-ui_kb_t *ui_kb_create(lv_obj_t *parent, const char *title, size_t max_len);
+// UI_KB_PREDICT: word suggestions above the keys (core/predict.h) while
+// Settings > Predictive text is on. Only for plain prose (a search, a
+// message, a name): never passwords, PINs, keys, seed phrases, addresses,
+// URLs or codes, which is why it is a flag and not the default.
+#define UI_KB_PREDICT   (1u << 0)
+
+ui_kb_t *ui_kb_create(lv_obj_t *parent, const char *title, size_t max_len);    // flags 0
+ui_kb_t *ui_kb_create_ex(lv_obj_t *parent, const char *title, size_t max_len, uint32_t flags);
 ui_kb_result_t ui_kb_key(ui_kb_t *kb, os_key_t key, bool repeat);
 const char *ui_kb_text(const ui_kb_t *kb);
 void ui_kb_delete(ui_kb_t *kb);
+void ui_kb_init(void);      // the "predict" console command; os_start() calls it
 
 // ---- Amounts, categories, rarities (docs/HHGTS.md "One look") ----
 // Same names and colours as the web. Amounts use sol_mono_12 or the

@@ -957,7 +957,8 @@ static bool list_key(os_key_t k, bool repeat)
         if (s_updates_only) {
             open_detail(s_updates[sel].id);
         } else if (sel == CTRL_SEARCH) {
-            s_kb = ui_kb_create(s_root, "Search the App Store", sizeof(s_q) - 1);
+            // App names and plain words: word suggestions help (Settings can turn them off).
+            s_kb = ui_kb_create_ex(s_root, "Search the App Store", sizeof(s_q) - 1, UI_KB_PREDICT);
         } else if (sel == CTRL_SORT) {
             s_sort = (s_sort + 1) % 3;
             fetch_page(false);

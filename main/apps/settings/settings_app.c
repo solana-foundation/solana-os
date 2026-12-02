@@ -5,6 +5,8 @@
 // (RED on cyan: a prototype's panel) are put right where they're seen.
 // Gossip and May become a leader (2.4.0) flip with SELECT or LEFT/RIGHT and
 // tell the gossip services (game/gossip.h, game/gossip_role.h) at once.
+// Predictive text flips with SELECT or LEFT/RIGHT: keyboards opened after it
+// follow it (ui_kb_create_ex, UI_KB_PREDICT).
 // Software update opens the update screen (apps/update). Factory reset asks
 // again in an OS confirm dialog (SELECT twice).
 
@@ -19,7 +21,7 @@
 #include "game/gossip.h"
 #include "game/gossip_role.h"
 
-enum { ROW_THEME, ROW_BRIGHTNESS, ROW_INVERT, ROW_GOSSIP, ROW_LEADER, ROW_UPDATE, ROW_CALIB, ROW_RESET, ROW_COUNT };
+enum { ROW_THEME, ROW_BRIGHTNESS, ROW_INVERT, ROW_PREDICT, ROW_GOSSIP, ROW_LEADER, ROW_UPDATE, ROW_CALIB, ROW_RESET, ROW_COUNT };
 
 static ui_list_t *s_list;
 
@@ -54,6 +56,15 @@ static void row(int i, ui_row_t *r, void *ctx)
         bool on = os_setting(OS_SET_LCD_INVERT) != 0;
         strlcpy(r->title, "Invert colours", sizeof(r->title));
         strlcpy(r->sub, on ? "Turn it off only if red looks cyan" : "For prototype badges; on if red looks cyan",
+                sizeof(r->sub));
+        strlcpy(r->right, on ? "On" : "Off", sizeof(r->right));
+        r->right_color = COL_TEXT;
+        break;
+    }
+    case ROW_PREDICT: {
+        bool on = os_setting(OS_SET_PREDICT) != 0;
+        strlcpy(r->title, "Predictive text", sizeof(r->title));
+        strlcpy(r->sub, on ? "Word suggestions above the keyboard" : "Off: the keyboard suggests no words",
                 sizeof(r->sub));
         strlcpy(r->right, on ? "On" : "Off", sizeof(r->right));
         r->right_color = COL_TEXT;
@@ -164,7 +175,7 @@ static bool on_key(os_key_t k, bool repeat)
         set_brightness(k);
         return true;
     }
-    bool change = k == OS_KEY_SELECT || ((k == OS_KEY_LEFT || k == OS_KEY_RIGHT) && (i == ROW_THEME || i == ROW_INVERT || i == ROW_GOSSIP || i == ROW_LEADER));
+    bool change = k == OS_KEY_SELECT || ((k == OS_KEY_LEFT || k == OS_KEY_RIGHT) && (i == ROW_THEME || i == ROW_INVERT || i == ROW_PREDICT || i == ROW_GOSSIP || i == ROW_LEADER));
     if (!change || repeat) {
         return k != OS_KEY_BACK;
     }
@@ -176,6 +187,10 @@ static bool on_key(os_key_t k, bool repeat)
     case ROW_INVERT:
         os_setting_set(OS_SET_LCD_INVERT, !os_setting(OS_SET_LCD_INVERT));
         os_invert_apply();
+        ui_list_refresh(s_list);
+        break;
+    case ROW_PREDICT:
+        os_setting_set(OS_SET_PREDICT, !os_setting(OS_SET_PREDICT));
         ui_list_refresh(s_list);
         break;
     case ROW_GOSSIP:

@@ -889,6 +889,7 @@ void os_start(void)
     lv_obj_set_scrollable(s_root, false);
     toast_create();
     lvgl_port_unlock();
+    ui_kb_init();
 
     if (bsp_buttons_start(on_buttons) != ESP_OK) {
         ESP_LOGE(TAG, "buttons unavailable; use the console 'key' command");
