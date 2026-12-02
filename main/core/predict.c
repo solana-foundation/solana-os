@@ -199,13 +199,13 @@ void predict_type(char *buf, size_t max_len, char c, bool *auto_space)
 {
     size_t n = strlen(buf);
     if (*auto_space && n && strchr(".,!?;:", c)) {
-        buf[--n] = 0;
+        n--;                // takes the place of the accepted word's space
+    } else if (n >= max_len) {
+        return;             // full: nothing typed, and that space can still be dropped
     }
+    buf[n] = c;
+    buf[n + 1] = 0;
     *auto_space = false;
-    if (n < max_len) {
-        buf[n] = c;
-        buf[n + 1] = 0;
-    }
 }
 
 bool predict_accept(char *buf, size_t max_len, const char *word, bool *auto_space)

@@ -311,6 +311,24 @@ static void edits(void)
     CHECK(predict_accept(buf, 8, "world", &sp) && !strcmp(buf, "hi world") && !sp, "max 8 -> '%s'", buf);
     strcpy(buf, "hi wor");
     CHECK(!predict_accept(buf, 7, "world", &sp) && !strcmp(buf, "hi wor"), "max 7 -> '%s'", buf);
+    // A full field (review of #31): a key that doesn't fit changes nothing, so
+    // the accepted word's space is still dropped by finish, or replaced by
+    // punctuation.
+    strcpy(buf, "Sol");
+    sp = false;
+    CHECK(predict_accept(buf, 7, "Solana", &sp) && !strcmp(buf, "Solana ") && sp, "max 7 accept -> '%s'", buf);
+    predict_type(buf, 7, 'x', &sp);
+    CHECK(!strcmp(buf, "Solana ") && sp, "max 7: a rejected letter keeps the auto space -> '%s' (%d)", buf, sp);
+    predict_finish(buf, &sp);
+    CHECK(!strcmp(buf, "Solana") && !sp, "max 7: finish after a rejected letter drops the space -> '%s'", buf);
+    strcpy(buf, "Sol");
+    sp = false;
+    predict_accept(buf, 7, "Solana", &sp);
+    predict_type(buf, 7, 'x', &sp);
+    predict_type(buf, 7, '!', &sp);
+    CHECK(!strcmp(buf, "Solana!") && !sp, "max 7: punctuation after a rejected letter replaces the space -> '%s'", buf);
+    predict_type(buf, 7, '?', &sp);
+    CHECK(!strcmp(buf, "Solana!") && !sp, "max 7: full, no auto space: nothing typed -> '%s'", buf);
     strcpy(buf, "abc");
     sp = false;
     predict_type(buf, 3, 'd', &sp);

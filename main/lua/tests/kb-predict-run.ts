@@ -355,6 +355,29 @@ if (!baseline) {
     await submit();
     const got6 = (await result(mark)) ?? '';
     ok(got6.length - 2 <= 6 && got6.startsWith('[tra') && got6 !== '[tra]', `max 6: "tra" -> ${got6} (unbounded: ${tra.join(' ')})`);
+    // The word and its space fill the field: a letter that doesn't fit changes
+    // nothing, so OK still drops the space and punctuation still replaces it
+    // (review of #31).
+    const w6 = got6.slice(1, -1);
+    if (w6.length === 5) {
+        mark = lines.length;
+        await open('right');
+        await type('tra');
+        await toSuggestion(0);
+        await type('x');
+        await submit();
+        ok((await result(mark)) === `[${w6}]`, `max 6 full: a rejected letter, then OK -> "${w6}" (no trailing space)`);
+        mark = lines.length;
+        await open('right');
+        await type('tra');
+        await toSuggestion(0);
+        await type('x');
+        await type('.');
+        await submit();
+        ok((await result(mark)) === `[${w6}.]`, `max 6 full: a rejected letter, then "." -> "${w6}."`);
+    } else {
+        ok(true, `max 6 full: skipped ("${w6}" doesn't fill the field)`);
+    }
 
     // A bad options value is an error, and no dialog stays open.
     mark = lines.length;

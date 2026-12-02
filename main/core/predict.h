@@ -35,7 +35,8 @@ int predict_complete(const char *prefix, size_t len, size_t max_len, predict_t *
 // they can be tested off the badge. *auto_space is true while buf ends in
 // the space predict_accept() added.
 // Types c if there is room. Punctuation (. , ! ? ; :) right after an
-// accepted word replaces its space: "gm " + "!" = "gm!".
+// accepted word replaces its space: "gm " + "!" = "gm!". A key that doesn't
+// fit changes nothing, *auto_space included.
 void predict_type(char *buf, size_t max_len, char c, bool *auto_space);
 // Replaces the word being typed with word, plus a space when there is room.
 // False (buf unchanged) when there is no word being typed or word won't fit.
