@@ -1,0 +1,73 @@
+# Solana words for predictive text, written by the Solana OS authors (MIT,
+# like the firmware). gen_dict.py adds each one to the dictionary in the case
+# written here and ranks it at least as high as the general word at the
+# given rank (default 3000): "Solana 150" sorts with the 150th most frequent
+# English word, so "sol" offers it first. One word per line, letters only.
+#
+# Greetings and slang
+gm 120
+gn 300
+ser 2500
+fren 3000
+wagmi 3000
+degen 3000
+hodl 4000
+lfg 4000
+# Solana and the conference
+Solana 150
+Breakpoint 800
+lamports 3000
+validator 1500
+validators 2000
+Firedancer 4000
+Agave 5000
+Anza 5000
+Superteam 4000
+Saga 5000
+Seeker 4000
+# Ecosystem
+Jupiter 1500
+Meteora 2500
+Phantom 2500
+Solflare 3000
+Backpack 3000
+Raydium 3000
+Orca 4000
+Jito 3000
+Marinade 4000
+Helius 4000
+Pyth 4000
+Wormhole 4000
+Squads 4000
+Tensor 4000
+Metaplex 4000
+Bonk 4000
+# Crypto
+wallet 800
+wallets 1500
+token 800
+tokens 1000
+staking 1500
+stake 1200
+blockchain 1500
+blockchains 4000
+transaction 800
+transactions 1200
+liquidity 1500
+crypto 1500
+onchain 2500
+mainnet 2500
+devnet 3000
+testnet 4000
+airdrop 2500
+airdrops 4000
+memecoin 3000
+NFT 2000
+NFTs 2500
+DeFi 2000
+DAO 3000
+DAOs 4000
+DEX 3000
+swap 1500
+mint 1500
+minted 3000

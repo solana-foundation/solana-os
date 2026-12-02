@@ -89,3 +89,8 @@ MIT (see `LICENSE`), except the fonts and logos in `main/assets/`, which the
 MIT license doesn't cover: the fonts are rendered from ABC Diatype and ABC
 Diatype Semi-Mono, and the logos are Solana Foundation brand assets. Both stay
 subject to their owners' terms; don't reuse them outside this firmware.
+
+The predictive text dictionary (`main/core/predict_dict.c`, `tools/predict/`) holds
+words from SCOWL (Copyright 2000-2018 Kevin Atkinson; notice in
+`tools/predict/LICENSE-SCOWL`) ranked by Google Books Ngram counts (CC BY 3.0); see
+`tools/predict/README.md`.
