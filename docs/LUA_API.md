@@ -246,6 +246,7 @@ ui.hint("SELECT jump   CANCEL exit")    -- key hint pinned to the bottom (16 px)
 ui.toast("Saved")
 ui.confirm("Reset the score?", function(yes) end)      -- modal, SELECT = yes, CANCEL = no
 ui.input("Your name", 16, function(text) end)          -- d-pad keyboard; text = nil if cancelled
+ui.input("Say gm", 64, function(text) end, {predict = true})  -- with word suggestions (2.5.2)
 ui.clear()                              -- remove every object
 ```
 
@@ -253,6 +254,20 @@ Colours are theme names: `"text" "dim" "bg" "panel" "border" "purple" "green" "p
 "lpurple" "blue" "aqua" "lime" "yellow" "orange"`. They follow the Dark/Light theme.
 A number `0xRRGGBB` is a fixed colour. While a list, `ui.confirm` or `ui.input` has
 focus it consumes the keys it uses before `on_key` sees them.
+
+`ui.input`'s fourth argument (Solana OS 2.5.2; older badges ignore it and show the plain
+keyboard) is a table of options. `predict = true` puts up to three word suggestions above
+the keys: completions of the word being typed from an English dictionary of about 20 000
+words plus Solana words (Solana, Jupiter, Meteora, wallet, staking, gm, gn, ...). UP from
+the number row (or DOWN from the bottom row) reaches them, the best first; SELECT puts the
+word in place of the letters typed and a space after it, and goes back to the last key
+typed. Punctuation typed right after a suggestion replaces that space, and the space is
+dropped if the text is finished right there. Nothing is replaced unless a suggestion is
+picked, words the dictionary lacks are typed as usual, and the lookup runs on the badge:
+nothing typed is stored, learned or sent. Ask for it only where people type prose (a
+message, a name, a search), never for a password, PIN, key, seed phrase, address, URL or
+code. The owner can turn suggestions off everywhere in Settings > Predictive text; the
+keyboard then looks and works exactly as without `predict`.
 
 `ui.qr` (Solana OS 0.5.3; `nil` on older badges, so check `if ui.qr then`) draws a QR
 code a phone can scan: a link, an address, a [Solana Pay](#build-on-the-badge-sign-on-a-phone)

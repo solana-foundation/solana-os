@@ -159,6 +159,7 @@ void on_start(void)
     ui_obj li2; T(li2 = ui_list_rows(0, 0, UI_W, 100, rows, 1, NULL, NULL));
     ui_obj q; T(q = ui_qr(0, 0, 100, "solana:x")); T(ui_qr_text(q, "y"));
     T(ui_hint("SELECT go")); T(ui_toast("hi")); T(ui_confirm("Sure?", on_yes, NULL)); T(ui_input("Name", 16, on_text, NULL));
+    ui_input_opts io = {.predict = 1}; T(ui_input_ex("Say gm", 64, &io, on_text, NULL));
     ui_img img; T(img = ui_load("a.png")); ui_img img2; T(img2 = ui_load_rows(art, 2, pal, 2)); T(ui_img_size(img, &w, &h));
     ui_obj im; T(im = ui_image(0, 0, "a.png", 2)); ui_obj im2; T(im2 = ui_image_of(0, 0, img, 1));
     ui_obj im3; T(im3 = ui_image_rows(0, 0, art, 2, pal, 2, 8));

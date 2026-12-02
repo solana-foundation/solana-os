@@ -786,19 +786,28 @@ static int l_confirm(lua_State *L)
     return 0;
 }
 
+// ui.input(title, max, fn [, {predict = true}]): predict asks for word
+// suggestions (2.5.2), which Settings > Predictive text can still turn off.
 static int l_input(lua_State *L)
 {
     char title[LH_TEXT_MAX + 1];
     clip_text(title, luaL_checkstring(L, 1));
     int max = luaL_checkinteger(L, 2);
     luaL_checktype(L, 3, LUA_TFUNCTION);
+    uint32_t flags = 0;
+    if (!lua_isnoneornil(L, 4)) {
+        luaL_checktype(L, 4, LUA_TTABLE);
+        lua_getfield(L, 4, "predict");
+        flags |= lua_toboolean(L, -1) ? UI_KB_PREDICT : 0;
+        lua_pop(L, 1);
+    }
     lh_t *s = ui_session(L);
     if (!s) {
         return 0;
     }
     lh_ui_room(L, "ui.input", LH_UI_LIST_SRAM + LH_UI_KB_TEXT + strlen(title));
     dialog_ref(L, s, 3);
-    s->kb = ui_kb_create(s->area, title, max < 1 ? 1 : max);
+    s->kb = ui_kb_create_ex(s->area, title, max < 1 ? 1 : max, flags);
     s->modal = lv_obj_get_child(s->area, -1);   // the keyboard's box, kept on top
     return 0;
 }

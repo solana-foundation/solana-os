@@ -1023,6 +1023,33 @@ static inline int ui_input(const char *prompt, int maxlen, ui_input_fn cb, void 
     return badge__call_with_cb(2, badge__tr_input, (badge__fnptr)cb, user);
 }
 
+typedef struct {
+    int predict;    // word suggestions above the keys (2.5.2): plain prose only, never a
+                    // password, key, address or code; Settings > Predictive text still decides
+} ui_input_opts;
+
+// ui_input with options. A badge before 2.5.2 ignores them and shows the plain keyboard.
+static inline int ui_input_ex(const char *prompt, int maxlen, const ui_input_opts *o, ui_input_fn cb, void *user)
+{
+    badge__fn("ui.input");
+    sos_push_cstr(prompt);
+    sos_push_int(maxlen);
+    uint32_t tok = badge__push_cb(badge__tr_input, (badge__fnptr)cb, user, BADGE__ONCE);
+    if (!tok) {
+        sos_pop(3);
+        return BADGE_ERR;
+    }
+    sos_new_table();
+    if (o && o->predict) {
+        badge__setb("predict", 1);
+    }
+    if (badge__call_ok(4)) {
+        badge__slot_free(tok);
+        return BADGE_ERR;
+    }
+    return 0;
+}
+
 // Removes every object. Handles you still hold point at nothing: free them
 // with badge_obj_free().
 static inline int ui_clear(void)

@@ -4,12 +4,15 @@
 #include <stdlib.h>
 #include <string.h>
 #include "esp_random.h"
+#include "esp_timer.h"
 #include "ui.h"
 #include "os.h"
 #include "os_api.h"
 #include "os_cloud.h"
+#include "os_cmd.h"
 #include "os_settings.h"
 #include "os_wifi.h"
+#include "predict.h"
 
 bool ui_light(void)
 {
@@ -323,12 +326,18 @@ void ui_list_show(ui_list_t *l, bool show)
 }
 
 // ---------------------------------------------------------------------------
-// Keyboard: four 10-key character rows plus a 5-key function row.
+// Keyboard: four 10-key character rows plus a 5-key function row. With
+// UI_KB_PREDICT and Settings > Predictive text on, a row of up to three word
+// suggestions (core/predict.h) sits above them: UP from the number row or
+// DOWN from the function row reaches it (when it has any), the best one
+// first, and SELECT puts the word in place of the one being typed, then goes
+// back to the last key typed.
 
 #define KB_COLS     10
 #define KB_ROWS     4
 #define KB_FN_ROW   KB_ROWS
 #define KB_FN_COUNT 5
+#define KB_SUG_ROW  (-1)
 #define KB_MAX      64
 
 enum { FN_CASE, FN_MODE, FN_SPACE, FN_DEL, FN_OK };
@@ -342,15 +351,31 @@ static const char *const kb_sets[3][KB_ROWS] = {
 struct ui_kb {
     lv_obj_t *box, *text, *btnm;
     char key_text[KB_ROWS * KB_COLS][2];
-    const char *map[KB_ROWS * (KB_COLS + 1) + KB_FN_COUNT + 1];
+    const char *map[PREDICT_MAX + 1 + KB_ROWS * (KB_COLS + 1) + KB_FN_COUNT + 1];
     int mode, row, col;
     size_t max_len;
+    bool predict, auto_space;
+    int sug_col;                // on the suggestions: the column (of 10) it came from
+    int typed_row, typed_col;   // the last key typed
+    predict_t sug;
+    char sug_text[PREDICT_MAX][PREDICT_WORD_MAX + 3];  // as shown: a long word ends in ".."
     char buf[KB_MAX + 1];
 };
+
+static int kb_first_key(const ui_kb_t *kb)
+{
+    return kb->predict ? PREDICT_MAX : 0;
+}
 
 static void kb_build_map(ui_kb_t *kb)
 {
     int m = 0;
+    if (kb->predict) {
+        for (int i = 0; i < PREDICT_MAX; i++) {
+            kb->map[m++] = kb->sug_text[i];
+        }
+        kb->map[m++] = "\n";
+    }
     for (int r = 0; r < KB_ROWS; r++) {
         for (int c = 0; c < KB_COLS; c++) {
             char *k = kb->key_text[r * KB_COLS + c];
@@ -371,21 +396,110 @@ static void kb_build_map(ui_kb_t *kb)
 
 static void kb_render(ui_kb_t *kb)
 {
-    int id = kb->row == KB_FN_ROW ? KB_ROWS * KB_COLS + kb->col : kb->row * KB_COLS + kb->col;
+    int id = kb->row == KB_SUG_ROW ? kb->col
+             : kb_first_key(kb) + (kb->row == KB_FN_ROW ? KB_ROWS * KB_COLS + kb->col : kb->row * KB_COLS + kb->col);
     lv_buttonmatrix_set_selected_button(kb->btnm, id);
     lv_label_set_text_fmt(kb->text, "%s_", kb->buf);
 }
 
+// The first n letters of s in font (dictionary words are ASCII).
+static int32_t kb_width(const lv_font_t *font, const char *s, size_t n)
+{
+    int32_t w = 0;
+    for (size_t i = 0; i < n; i++) {
+        w += lv_font_get_glyph_width(font, (uint8_t)s[i], i + 1 < n ? (uint8_t)s[i + 1] : 0);
+    }
+    return w;
+}
+
+// s cut to fit a suggestion key ("internationa..").
+static void kb_fit(char *out, const char *s)
+{
+    const lv_font_t *font = &sol_font_14;
+    int32_t room = (OS_ROOT_W - 4 - 4 - 2 * 3) / PREDICT_MAX - 6;
+    size_t n = strlen(s);
+    if (kb_width(font, s, n) > room) {
+        room -= kb_width(font, "..", 2);
+        while (n > 1 && kb_width(font, s, n) > room) {
+            n--;
+        }
+        memcpy(out, s, n);
+        strcpy(out + n, "..");
+    } else {
+        memcpy(out, s, n + 1);
+    }
+}
+
+// The suggestions for the text as it is now. On the suggestion row, a key
+// that leaves none goes back to the last key typed.
+static void kb_suggest(ui_kb_t *kb)
+{
+    if (!kb->predict) {
+        return;
+    }
+    size_t n = strlen(kb->buf);
+    int start = predict_word_start(kb->buf, n);
+    kb->sug.count = 0;
+    if (start >= 0) {
+        predict_complete(kb->buf + start, n - start, kb->max_len - start, &kb->sug);
+    }
+    for (int i = 0; i < PREDICT_MAX; i++) {
+        kb_fit(kb->sug_text[i], i < kb->sug.count ? kb->sug.word[i] : " ");
+        if (i < kb->sug.count) {
+            lv_buttonmatrix_clear_button_ctrl(kb->btnm, i, LV_BUTTONMATRIX_CTRL_DISABLED);
+        } else {
+            lv_buttonmatrix_set_button_ctrl(kb->btnm, i, LV_BUTTONMATRIX_CTRL_DISABLED);
+        }
+    }
+    lv_obj_invalidate(kb->btnm);
+    if (kb->row == KB_SUG_ROW && !kb->sug.count) {
+        kb->row = kb->typed_row;
+        kb->col = kb->typed_col;
+    } else if (kb->row == KB_SUG_ROW && kb->col >= kb->sug.count) {
+        kb->col = kb->sug.count - 1;
+    }
+}
+
+// UP (-1) or DOWN (+1), round the rows: the suggestions (while there are
+// any), the four character rows, the function row. The column is kept in
+// tens, so passing through the 5-key row or the suggestions comes back to
+// the same key.
+static void kb_move_row(ui_kb_t *kb, int dir)
+{
+    int col10 = kb->row == KB_FN_ROW ? kb->col * 2 : kb->row == KB_SUG_ROW ? kb->sug_col : kb->col;
+    int first = kb->sug.count ? KB_SUG_ROW : 0;
+    int rows = KB_FN_ROW + 1 - first;
+    kb->row = (kb->row - first + dir + rows) % rows + first;
+    if (kb->row == KB_SUG_ROW) {
+        kb->sug_col = col10;
+        kb->col = 0;
+    } else {
+        kb->col = kb->row == KB_FN_ROW ? col10 / 2 : col10;
+    }
+}
+
 static void kb_deleted(lv_event_t *e)
 {
-    lv_free(lv_event_get_user_data(e));
+    ui_kb_t *kb = lv_event_get_user_data(e);
+    memset(kb, 0, sizeof(*kb));     // what was typed (a password, say) doesn't stay in freed memory
+    lv_free(kb);
 }
 
 ui_kb_t *ui_kb_create(lv_obj_t *parent, const char *title, size_t max_len)
 {
+    return ui_kb_create_ex(parent, title, max_len, 0);
+}
+
+ui_kb_t *ui_kb_create_ex(lv_obj_t *parent, const char *title, size_t max_len, uint32_t flags)
+{
     ui_kb_t *kb = lv_malloc_zeroed(sizeof(*kb));
     kb->max_len = max_len < KB_MAX ? max_len : KB_MAX;
     kb->row = 1;
+    kb->typed_row = 1;
+    kb->predict = (flags & UI_KB_PREDICT) && os_setting(OS_SET_PREDICT);
+    for (int i = 0; i < PREDICT_MAX; i++) {
+        strcpy(kb->sug_text[i], " ");   // empty slots: "" would end the button map
+    }
 
     kb->box = lv_obj_create(parent);
     lv_obj_remove_style_all(kb->box);
@@ -423,7 +537,25 @@ ui_kb_t *ui_kb_create(lv_obj_t *parent, const char *title, size_t max_len)
     lv_obj_set_style_bg_color(kb->btnm, ui_col(COL_GREEN), LV_PART_ITEMS | LV_STATE_FOCUSED);
     lv_obj_set_style_text_color(kb->btnm, ui_col(COL_BG), LV_PART_ITEMS | LV_STATE_FOCUSED);
     lv_obj_add_state(kb->btnm, LV_STATE_FOCUSED);
+    if (kb->predict) {
+        // Suggestions: words on the panel colour with a purple edge; an
+        // empty one keeps only a faint edge.
+        // (Set in full: the default theme has its own checked and disabled looks.)
+        lv_obj_set_style_bg_color(kb->btnm, ui_col(COL_PANEL), LV_PART_ITEMS | LV_STATE_CHECKED);
+        lv_obj_set_style_text_color(kb->btnm, ui_col(COL_TEXT), LV_PART_ITEMS | LV_STATE_CHECKED);
+        lv_obj_set_style_text_color(kb->btnm, ui_col(COL_BG), LV_PART_ITEMS | LV_STATE_CHECKED | LV_STATE_FOCUSED);
+        lv_obj_set_style_bg_color(kb->btnm, ui_col(COL_BG), LV_PART_ITEMS | LV_STATE_DISABLED);
+        lv_obj_set_style_recolor_opa(kb->btnm, LV_OPA_TRANSP, LV_PART_ITEMS | LV_STATE_DISABLED);
+        lv_obj_set_style_border_width(kb->btnm, 1, LV_PART_ITEMS | LV_STATE_CHECKED);
+        lv_obj_set_style_border_color(kb->btnm, ui_col(COL_PURPLE), LV_PART_ITEMS | LV_STATE_CHECKED);
+        lv_obj_set_style_text_font(kb->btnm, &sol_font_14, LV_PART_ITEMS | LV_STATE_CHECKED);
+        lv_obj_set_style_border_color(kb->btnm, ui_col(COL_GREEN), LV_PART_ITEMS | LV_STATE_CHECKED | LV_STATE_FOCUSED);
+        lv_obj_set_style_border_color(kb->btnm, ui_col(COL_BORDER), LV_PART_ITEMS | LV_STATE_DISABLED);
+    }
     kb_build_map(kb);
+    for (int i = 0; kb->predict && i < PREDICT_MAX; i++) {
+        lv_buttonmatrix_set_button_ctrl(kb->btnm, i, LV_BUTTONMATRIX_CTRL_CHECKED | LV_BUTTONMATRIX_CTRL_DISABLED);
+    }
 
     lv_obj_t *hint = ui_hint(kb->box, "SELECT type   CANCEL delete / close");
     (void)hint;
@@ -433,16 +565,22 @@ ui_kb_t *ui_kb_create(lv_obj_t *parent, const char *title, size_t max_len)
 
 static void kb_type(ui_kb_t *kb, char c)
 {
+    predict_type(kb->buf, kb->max_len, c, &kb->auto_space);
+}
+
+static void kb_delete_char(ui_kb_t *kb)
+{
     size_t n = strlen(kb->buf);
-    if (n < kb->max_len) {
-        kb->buf[n] = c;
-        kb->buf[n + 1] = 0;
+    if (n) {
+        kb->buf[n - 1] = 0;
     }
+    kb->auto_space = false;
 }
 
 ui_kb_result_t ui_kb_key(ui_kb_t *kb, os_key_t key, bool repeat)
 {
-    int cols = kb->row == KB_FN_ROW ? KB_FN_COUNT : KB_COLS;
+    int cols = kb->row == KB_FN_ROW ? KB_FN_COUNT : kb->row == KB_SUG_ROW ? kb->sug.count : KB_COLS;
+    bool edited = false;
     switch (key) {
     case OS_KEY_LEFT:
         kb->col = (kb->col + cols - 1) % cols;
@@ -451,34 +589,31 @@ ui_kb_result_t ui_kb_key(ui_kb_t *kb, os_key_t key, bool repeat)
         kb->col = (kb->col + 1) % cols;
         break;
     case OS_KEY_UP:
-        if (kb->row == KB_FN_ROW) {
-            kb->col *= 2;
-        }
-        kb->row = (kb->row + KB_ROWS) % (KB_ROWS + 1);
-        if (kb->row == KB_FN_ROW) {
-            kb->col /= 2;
-        }
+        kb_move_row(kb, -1);
         break;
     case OS_KEY_DOWN:
-        if (kb->row == KB_FN_ROW) {
-            kb->col *= 2;
-        }
-        kb->row = (kb->row + 1) % (KB_ROWS + 1);
-        if (kb->row == KB_FN_ROW) {
-            kb->col /= 2;
-        }
+        kb_move_row(kb, 1);
         break;
-    case OS_KEY_BACK: {
-        size_t n = strlen(kb->buf);
-        if (!n) {
+    case OS_KEY_BACK:
+        if (!kb->buf[0]) {
             return repeat ? UI_KB_BUSY : UI_KB_CANCEL;
         }
-        kb->buf[n - 1] = 0;
+        kb_delete_char(kb);
+        edited = true;
         break;
-    }
     case OS_KEY_SELECT:
+        edited = true;
+        if (kb->row == KB_SUG_ROW) {
+            if (predict_accept(kb->buf, kb->max_len, kb->sug.word[kb->col], &kb->auto_space)) {
+                kb->row = kb->typed_row;
+                kb->col = kb->typed_col;
+            }
+            break;
+        }
         if (kb->row < KB_ROWS) {
             kb_type(kb, kb_sets[kb->mode][kb->row][kb->col]);
+            kb->typed_row = kb->row;
+            kb->typed_col = kb->col;
             break;
         }
         switch (kb->col) {
@@ -494,19 +629,52 @@ ui_kb_result_t ui_kb_key(ui_kb_t *kb, os_key_t key, bool repeat)
             kb_type(kb, ' ');
             break;
         case FN_DEL:
-            if (kb->buf[0]) {
-                kb->buf[strlen(kb->buf) - 1] = 0;
-            }
+            kb_delete_char(kb);
             break;
         case FN_OK:
+            predict_finish(kb->buf, &kb->auto_space);
             return UI_KB_DONE;
         }
         break;
     default:
         return UI_KB_BUSY;
     }
+    if (edited) {
+        kb_suggest(kb);
+    }
     kb_render(kb);
     return UI_KB_BUSY;
+}
+
+// Console: "predict <letters>" shows what the keyboard would offer and how
+// long finding it took; "predict bench" times a set of prefixes. Only what
+// is typed on the console is looked up.
+static int cmd_predict(int argc, char **argv)
+{
+    static const char *const bench[] = {"s", "c", "t", "a", "co", "re", "th", "in", "con", "pro", "tra", "sol", "wal", "xq"};
+    bool all = argc < 2 || !strcmp(argv[1], "bench");
+    int n = all ? (int)(sizeof(bench) / sizeof(bench[0])) : 1;
+    int64_t worst = 0, total = 0;
+    predict_t p;
+    for (int i = 0; i < n; i++) {
+        const char *q = all ? bench[i] : argv[1];
+        int64_t t0 = esp_timer_get_time();
+        predict_complete(q, strlen(q), KB_MAX, &p);
+        int64_t dt = esp_timer_get_time() - t0;
+        total += dt;
+        worst = dt > worst ? dt : worst;
+        printf("%-6s %4lld us  %s %s %s\n", q, (long long)dt, p.count > 0 ? p.word[0] : "-",
+               p.count > 1 ? p.word[1] : "", p.count > 2 ? p.word[2] : "");
+    }
+    printf("predict: %u words, %u blocks, %d lookups: avg %lld us, worst %lld us\n",
+           (unsigned)predict_dict.word_count, (unsigned)predict_dict.block_count, n, (long long)(total / n),
+           (long long)worst);
+    return 0;
+}
+
+void ui_kb_init(void)
+{
+    os_cmd_register("predict", "predict [bench|<letters>] - predictive text: suggestions and lookup time", cmd_predict);
 }
 
 const char *ui_kb_text(const ui_kb_t *kb)

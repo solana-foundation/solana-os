@@ -1,0 +1,42 @@
+# Words the keyboard never suggests, on top of LDNOOBW's English list
+# (fetch_counts.py drops both from the vocabulary, gen_dict.py this list
+# again, so an addition here only needs stage 2). One lower-case word per
+# line; everything after # is a comment. Anyone can still type these: the
+# keyboard only stops offering them.
+#
+# Slurs and insults SCOWL keeps at size 40 or below that LDNOOBW lacks.
+retard
+retarded
+spaz
+tranny
+wop
+dago
+gook
+kike
+chink
+coon
+darkie
+gyp
+gypped
+honky
+jap
+paki
+redskin
+squaw
+negro
+negroes
+dyke
+dykes
+# Vulgar words LDNOOBW leaves out.
+piss
+pissed
+pissing
+crap
+crappy
+# Violence and self-harm: nothing a badge should offer while you type.
+suicide
+suicidal
+rape
+raped
+raping
+rapist

@@ -1,0 +1,11 @@
+{
+  "id": "say-gm",
+  "name": "Say gm",
+  "version": "1.0.0",
+  "author": "@you",
+  "summary": "Type a message with word suggestions above the keyboard.",
+  "icon": "edit",
+  "accent": "9945FF",
+  "category": "demos",
+  "permissions": []
+}
