@@ -755,6 +755,27 @@ int ui_input_ex(const char *prompt, int maxlen, const ui_input_opts *o,
 int ui_clear(void);                                        // every object; free handles you keep
 ```
 
+`ui_input_ex` with `.predict = 1` (Solana OS 2.5.2) asks for word suggestions above the
+keys, as Lua's `ui.input(..., {predict = true})` ([Lua](LUA_API.md#ui)). Only for prose (a
+message, a name, a search): never a password, PIN, key, seed phrase, address, URL or code.
+Older badges, and badges with Settings > Predictive text off, show the plain keyboard.
+
+```c
+static ui_obj s_msg;
+
+static void sent(void *user, const char *text)   // text NULL: cancelled
+{
+    (void)user;
+    if (text) {
+        ui_label_text(s_msg, text);
+    }
+}
+
+// in a key handler:
+ui_input_opts o = {.predict = 1};
+ui_input_ex("Say gm", 64, &o, sent, NULL);
+```
+
 #### Images ([Lua](LUA_API.md#images))
 
 ```c

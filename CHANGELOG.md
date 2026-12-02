@@ -24,8 +24,9 @@ Faster typing on the d-pad keyboard: word suggestions, offline.
   ranked by Google Books Ngram counts (1990-2019, CC BY 3.0), plus Solana words (Solana,
   Jupiter, Meteora, wallet, staking, liquidity, Breakpoint, gm, gn, ...) at a boosted
   rank, minus LDNOOBW and `tools/predict/blocklist.txt`. Front-coded in flash, 32 words a
-  block, binary search over the blocks: 94 KB, no RAM, no allocation per key. Both
-  generation stages are reproducible (`tools/predict/README.md`).
+  block, binary search over the blocks: 94 KB, no RAM, no allocation per key. A lookup on
+  a badge takes 0.4 ms on average and 1.2 ms at worst (`predict bench`: a single common
+  letter). Both generation stages are reproducible (`tools/predict/README.md`).
 - **Settings > Predictive text** (`OS_SET_PREDICT`, NVS `settings`/`predict`, on by
   default): off, every keyboard is the plain one.
 - **Who asks**: the App Store's search. Not the Wi-Fi password or the bridge's code: never

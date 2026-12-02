@@ -11,8 +11,8 @@
 #include "os_cloud.h"
 #include "os_cmd.h"
 #include "os_settings.h"
-#include "predict.h"
 #include "os_wifi.h"
+#include "predict.h"
 
 bool ui_light(void)
 {

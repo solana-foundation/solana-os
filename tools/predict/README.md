@@ -22,6 +22,8 @@ Nothing here runs on the badge or at build time; the generated file is checked i
   10, 20, 35 and 40 (the words most dictionaries agree on), letters only, 2 to 20 of them.
   Permission to use, copy, modify, distribute and sell, with the notice kept:
   `LICENSE-SCOWL`, which also carries the notices of the lists SCOWL is built from.
+  **Modified**: the dictionary is a subset of these lists (the sizes and varieties above,
+  letters only, ranked, filtered, plus Solana words), not SCOWL as distributed.
 - **Ranking: [Google Books Ngram Viewer](https://books.google.com/ngrams) English
   1-grams, version 20200217** (`storage.googleapis.com/books/ngrams/books/20200217/eng/`),
   licensed under [Creative Commons Attribution 3.0](https://creativecommons.org/licenses/by/3.0/).
